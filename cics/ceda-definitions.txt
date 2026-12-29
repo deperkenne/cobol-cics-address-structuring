@@ -1,0 +1,65 @@
+
+* CICS DEFINITIONS FOR THE ADRSEND API                                 
+*                                                                      
+* CICS region: CXZ85547   CSD group: ZXPRDO   Zowe profile: cicsZXP    
+* Only the commands actually used for this project are listed here.   
+
+
+
+* 1. FIND THE REGION'S HTTP PORT (Zowe, PowerShell)                    
+zowe cics get resource CICSTCPIPService --region-name CXZ85547 --cics-profile cicsZXP --criteria "PROTOCOL=HTTP"
+    Result: port 4590
+
+* 2. VSAM FILE CLIENT (CEDA, 3270 terminal)                            
+*    Zowe CLI cannot define a FILE, so it is created with CEDA.        
+* Log on to the region from the 3270 welcome screen:
+logon applid=CXZ85547
+
+CEDA DEFINE FILE(CLIENT) GROUP(ZXPRDO)
+    Fields set on the screen:
+      DSNAme    ==> Z85547.ADR.CLIENT.KSDS
+      BRowse    ==> Yes        <- required for STARTBR / READNEXT
+      REAd      ==> Yes
+      Add       ==> No
+      Update    ==> No
+      DELete    ==> No
+
+CEDA INSTALL FILE(CLIENT) GROUP(ZXPRDO)
+
+
+* 3. PROGRAM ADRSEND (Zowe, PowerShell)                                
+zowe cics define program ADRSEND ZXPRDO --region-name CXZ85547 --cics-profile cicsZXP
+zowe cics install program ADRSEND ZXPRDO --region-name CXZ85547 --cics-profile cicsZXP
+
+
+
+* 4. TRANSACTION ZADR (Zowe, PowerShell)                               
+*    Optional: the URIMAP below does not reference it, so CICS runs    
+*    ADRSEND under its default web transaction (CWBA).                 
+zowe cics define transaction ZADR ADRSEND ZXPRDO --region-name CXZ85547 --cics-profile cicsZXP
+zowe cics install transaction ZADR ZXPRDO --region-name CXZ85547 --cics-profile cicsZXP
+
+
+* 5. URIMAP ADRCUST: maps GET /customers to program ADRSEND            
+zowe cics define urimap-server ADRCUST ZXPRDO --urimap-path "/customers" --urimap-host "*" --program-name ADRSEND --urimap-scheme http --region-name CXZ85547 --cics-profile cicsZXP
+zowe cics install urimap ADRCUST ZXPRDO --region-name CXZ85547 --cics-profile cicsZXP
+
+
+
+* 6. AFTER EVERY RECOMPILATION OF ADRSEND                              
+*    Without this command, CICS keeps running the old code.            
+zowe cics refresh program ADRSEND --region-name CXZ85547 --cics-profile cicsZXP
+
+
+* 7. CHECK                                                             
+zowe cics get resource CICSProgram --region-name CXZ85547 --cics-profile cicsZXP --criteria "PROGRAM=ADRSEND"
+
+* In the 3270 terminal (logon applid=CXZ85547):
+CEMT I FILE(CLIENT)
+    Expected: Vsa ... Ena ... Rea Bro ... Dsn( Z85547.ADR.CLIENT.KSDS )
+    (Clo = closed is normal: CICS opens the file on first access)
+CEMT I PROG(ADRSEND)
+    Expected: Ena Pro Cob
+
+curl -i "http://204.90.115.200:4590/customers?from=C0000001&count=3"
+    Expected: HTTP/1.1 200, UTF-8 JSON, "next":"C0000004"

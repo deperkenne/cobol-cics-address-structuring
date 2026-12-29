@@ -1,0 +1,35 @@
+*----------------------------------------------------------------*
+* UNIT TESTS FOR ADRLOAD                                         *
+* 2100-CUT-LINE splits one CSV line into the KSDS record fields  *
+* and flags the line as valid or invalid. No file access.        *
+*----------------------------------------------------------------*
+     TestSuite "2100-CUT-LINE splits a CSV line"                  
+* Each field lands in its own place                               
+     TestCase "Normal line is valid"                              
+     MOVE "C0000001;Max Fuchs;Burggasse 14;90402 Essen;"          
+       TO CSV-LIGNE                                               
+     PERFORM 2100-CUT-LINE                                        
+     Expect LINE-VALID TO BE TRUE                                 
+     Expect CLI-ID TO BE "C0000001"                               
+     Expect CLI-NOM TO BE "Max Fuchs"                             
+     Expect CLI-ADR-LIGNE(2) TO BE "90402 Essen"                  
+* Whole address on one line: the comma must stay in line 1        
+     TestCase "One-line address keeps the comma"                  
+     MOVE "C0000025;Anna Weber;Hafenweg 2, 20095 Hamburg;;"       
+       TO CSV-LIGNE                                               
+     PERFORM 2100-CUT-LINE                                        
+     Expect LINE-VALID TO BE TRUE                                 
+     Expect CLI-ADR-LIGNE(1) TO BE "Hafenweg 2, 20095 Hamburg"    
+* Fewer than 5 fields: the line is rejected                       
+     TestCase "Missing fields make the line invalid"              
+     MOVE "C0000002;Sophie Krause" TO CSV-LIGNE                   
+     PERFORM 2100-CUT-LINE                                        
+     Expect LINE-INVALID TO BE TRUE                               
+* No customer id: the record would have no key                    
+     TestCase "Empty key makes the line invalid"                  
+     MOVE ";Sophie Krause;Hafenweg 2;20095 Hamburg;"              
+       TO CSV-LIGNE                                               
+     PERFORM 2100-CUT-LINE                                        
+     Expect LINE-INVALID TO BE TRUE                               
+                                                                  
+                                                                  
